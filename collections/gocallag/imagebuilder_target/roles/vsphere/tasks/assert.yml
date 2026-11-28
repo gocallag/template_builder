@@ -1,0 +1,14 @@
+---
+- name: vSphere | Validate variables
+  ansible.builtin.assert:
+    that:
+      - imagebuilder_artifact is defined
+      - imagebuilder_artifact.id is defined
+      - imagebuilder_artifact.path is defined
+      - imagebuilder_config.targets.vsphere is defined
+      - imagebuilder_config.targets.vsphere.vcenter is defined
+      - imagebuilder_config.targets.vsphere.username is defined
+      - imagebuilder_config.targets.vsphere.password is defined
+      - imagebuilder_config.targets.vsphere.datacenter is defined
+      - imagebuilder_config.targets.vsphere.datastore is defined
+    fail_msg: "Assert | Missing required vSphere configuration"

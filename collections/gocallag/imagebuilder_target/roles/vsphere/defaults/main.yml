@@ -1,0 +1,6 @@
+imagebuilder_vsphere_vm_name: "template-{{ imagebuilder_artifact.id }}"
+imagebuilder_vsphere_memory_mb: 4096
+imagebuilder_vsphere_cpu_count: 2
+imagebuilder_vsphere_resource_pool: "Resources"
+imagebuilder_vsphere_folder: "vm"
+imagebuilder_vsphere_network: "VM Network"

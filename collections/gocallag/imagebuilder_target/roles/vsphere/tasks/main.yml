@@ -1,0 +1,68 @@
+---
+- name: vSphere | Initialise target lifecycle state
+  ansible.builtin.set_fact:
+    imagebuilder_target_pipeline_complete: false
+    imagebuilder_target_runtime_stopped: false
+
+- name: vSphere | Execute target pipeline
+  block:
+    - name: vSphere | Prepare, uplift, harden, clean, and publish
+      ansible.builtin.include_tasks: pipeline.yml
+
+    - name: vSphere | Mark target pipeline complete
+      ansible.builtin.set_fact:
+        imagebuilder_target_pipeline_complete: true
+
+  rescue:
+    - name: vSphere | Report target pipeline failure
+      ansible.builtin.debug:
+        msg: >-
+          vSphere target failed at '{{ ansible_failed_task.name }}':
+          {{ ansible_failed_result.msg | default('no additional message') }}
+
+    - name: vSphere | Re-raise target pipeline failure
+      ansible.builtin.fail:
+        msg: "vSphere target failed at '{{ ansible_failed_task.name }}'."
+
+  always:
+    - name: vSphere | Recover QEMU job state for cleanup
+      ansible.builtin.set_fact:
+        imagebuilder_cap_qemu_job: "{{ imagebuilder_qemu_job }}"
+      when:
+        - not imagebuilder_target_pipeline_complete
+        - imagebuilder_cap_qemu_job is not defined
+        - imagebuilder_qemu_job is defined
+
+    - name: vSphere | Stop guest after target failure
+      ansible.builtin.include_role:
+        name: gocallag.template_builder.imagebuilder
+        tasks_from: capabilities/qemu_shutdown
+      vars:
+        imagebuilder_capability_artifact:
+          path: "{{ imagebuilder_target_artifact.path }}"
+      when:
+        - not imagebuilder_target_pipeline_complete
+        - not imagebuilder_target_runtime_stopped
+        - imagebuilder_cap_qemu_job is defined
+        - imagebuilder_target_artifact.path is defined
+
+    - name: vSphere | Remove local target working image
+      ansible.builtin.file:
+        path: "{{ imagebuilder_vsphere_working_image }}"
+        state: absent
+      when:
+        - imagebuilder_vsphere_working_image is defined
+
+    - name: vSphere | Remove named import VMDK
+      ansible.builtin.file:
+        path: "{{ imagebuilder_vsphere_import_vmdk }}"
+        state: absent
+      when:
+        - imagebuilder_vsphere_import_vmdk is defined
+
+    - name: vSphere | Remove local VMDK
+      ansible.builtin.file:
+        path: "{{ imagebuilder_vsphere_output }}"
+        state: absent
+      when:
+        - imagebuilder_vsphere_output is defined
