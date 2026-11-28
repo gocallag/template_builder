@@ -25,6 +25,7 @@ declare -A task_names=()
 task_header_shown=false
 VALID_PHASES=(
     build
+    target
     clean
 	download
     base
@@ -32,12 +33,27 @@ VALID_PHASES=(
     harden
 )
 
+validate_target() {
+    local target="$1"
+
+    case "${target}" in
+        proxmox|vsphere|gocallag.imagebuilder_target.proxmox|gocallag.imagebuilder_target.vsphere)
+            return 0
+            ;;
+        *)
+            echo "Unknown target: ${target}" >&2
+            echo "Valid targets: proxmox, vsphere" >&2
+            return 1
+            ;;
+    esac
+}
+
 validate_phase() {
 
     local phase="$1"
 
     case "${phase}" in
-        build|clean|download|base|patch|harden)
+        build|target|clean|download|base|patch|harden)
             return 0
             ;;
         *)
@@ -71,6 +87,9 @@ Lifecycle
 Operational
   build
     Execute the full lifecycle
+
+  target
+    Publish the latest reusable artifact to one or more targets
 
   clean
     Remove build artefacts
@@ -237,9 +256,9 @@ Image Builder
 
 USAGE
 
-  ib build <image> [--follow] [--verbose]
+  ib build <image> [--follow] [--verbose] [--target <proxmox|vsphere>]...
 
-  ib phase <phase> <image> [--follow] [--patch-from base|latest]
+  ib phase <phase> <image> [--follow] [--patch-from base|latest] [--target <proxmox|vsphere>]...
 
   ib validate <image>
   ib inspect <image>
@@ -262,6 +281,10 @@ IMAGE OPERATIONS
 
       ib build samples/win2022 --follow
 
+  Build for a specific target, overriding image defaults
+
+      ib build samples/debian/debian-13 --target vsphere
+
   Run a specific phase
 
       ib phase base  samples/alma-8
@@ -271,6 +294,10 @@ IMAGE OPERATIONS
   Run a phase and follow progress
 
       ib phase patch samples/alma-8 --follow
+
+  Publish an existing artifact to one or more targets
+
+      ib phase target samples/debian/debian-13 --target proxmox --target vsphere
 
 JOB OPERATIONS
 
@@ -835,10 +862,15 @@ run_phase() {
     local verbosity="$3"
     local follow="${4:-false}"
     local patch_from="${5:-}"
+    local target_override="${6:-}"
     local -a phase_args=()
 
     if [[ -n "${patch_from}" ]]; then
-        phase_args=(-e "imagebuilder_patch_from=${patch_from}")
+        phase_args+=( -e "imagebuilder_patch_from=${patch_from}" )
+    fi
+
+    if [[ -n "${target_override}" ]]; then
+        phase_args+=( -e "imagebuilder_target_override=${target_override}" )
     fi
 
     reserve_vnc_port
@@ -876,6 +908,7 @@ run_phase() {
 		"container_id":"${container_id}",
 		"image":"${image}",
 		"phase":"${phase}",
+		"target_override":"${target_override:-}",
 		"created":"$(date -Iseconds)"
 		}
 EOF
@@ -901,19 +934,49 @@ build)
 
 	verbosity="-v"
 	follow=false
+    target_override=""
+    target_list=()
 
-	for arg in "$@"; do
+	while (($#)); do
+		arg="$1"
 		case "$arg" in
 			--verbose)
 				verbosity="-vv"
+                shift
 				;;
 			--follow)
 				follow=true
+                shift
 				;;
+            --target)
+                target="${2:-}"
+                if [[ -z "${target}" ]]; then
+                    echo "Missing value for --target (proxmox|vsphere)" >&2
+                    exit 1
+                fi
+                validate_target "${target}" || exit 1
+                target_list+=("${target}")
+                shift 2
+                ;;
+            --target=*)
+                target="${arg#--target=}"
+                validate_target "${target}" || exit 1
+                target_list+=("${target}")
+                shift
+                ;;
+            *)
+                echo "Unknown build option: ${arg}" >&2
+                exit 1
+                ;;
 		esac
 	done
 
-	run_phase "build" "${image}" "${verbosity}" "${follow}"
+    if (( ${#target_list[@]} > 0 )); then
+        target_override=$(printf ',%s' "${target_list[@]}")
+        target_override="${target_override:1}"
+    fi
+
+	run_phase "build" "${image}" "${verbosity}" "${follow}" "" "${target_override}"
 
     ;;
 
@@ -1015,6 +1078,8 @@ phase)
 
     follow=false
     patch_from=""
+    target_override=""
+    target_list=()
 
     while (($#)); do
         arg="$1"
@@ -1039,6 +1104,26 @@ phase)
                 fi
                 shift
                 ;;
+            --target)
+                target="${2:-}"
+                if [[ -z "${target}" ]]; then
+                    echo "Missing value for --target (proxmox|vsphere)"
+                    exit 1
+                fi
+                validate_target "${target}" || exit 1
+                target_list+=("${target}")
+                shift 2
+                ;;
+            --target=*)
+                target="${arg#--target=}"
+                if [[ -z "${target}" ]]; then
+                    echo "Missing value for --target (proxmox|vsphere)"
+                    exit 1
+                fi
+                validate_target "${target}" || exit 1
+                target_list+=("${target}")
+                shift
+                ;;
             *)
                 echo "Unknown phase option: ${arg}"
                 exit 1
@@ -1056,7 +1141,17 @@ phase)
         exit 1
     fi
 
-    run_phase "${phase}" "${image}" "-v" "${follow}" "${patch_from}"
+    if (( ${#target_list[@]} > 0 )) && [[ "${phase}" != "build" && "${phase}" != "target" ]]; then
+        echo "--target is only valid for the build and target phases"
+        exit 1
+    fi
+
+    if (( ${#target_list[@]} > 0 )); then
+        target_override=$(printf ',%s' "${target_list[@]}")
+        target_override="${target_override:1}"
+    fi
+
+    run_phase "${phase}" "${image}" "-v" "${follow}" "${patch_from}" "${target_override}"
 
     ;;
 

@@ -11,7 +11,7 @@
 - name: Main | Assert core build variables
   ansible.builtin.assert:
     that:
-      - imagebuilder_phase in ['build', 'base', 'patch', 'harden', 'download', 'clean']
+      - imagebuilder_phase in ['build', 'target', 'base', 'patch', 'harden', 'download', 'clean']
       - os is defined
       - os.plugin is defined
       - os.iso is defined
@@ -60,7 +60,7 @@
       when: imagebuilder_phase in ['download']
 
 - name: Main | Orchestration | Execute the build phase
-  when: imagebuilder_phase in ['build', 'base', 'patch', 'harden']
+  when: imagebuilder_phase in ['build', 'target', 'base', 'patch', 'harden']
   block:
 
     - name: Main | Validate patch source selection
@@ -118,6 +118,10 @@
     - name: Main | Execute end-to-end build
       ansible.builtin.include_tasks: phase-build.yml
       when: imagebuilder_phase == 'build'
+
+    - name: Main | Execute target publication
+      ansible.builtin.include_tasks: phase-target.yml
+      when: imagebuilder_phase == 'target'
 
   rescue:
 

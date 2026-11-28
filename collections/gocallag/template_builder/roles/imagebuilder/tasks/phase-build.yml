@@ -1,10 +1,49 @@
 ---
+- name: Build | Resolve target override
+  ansible.builtin.set_fact:
+    imagebuilder_requested_targets: >-
+      {{ (imagebuilder_target_override.split(',') | map('trim') | reject('equalto', '') | list)
+         if imagebuilder_target_override is defined and (imagebuilder_target_override | string | trim | length > 0)
+         else [] }}
+
+- name: Build | Initialize selected targets
+  ansible.builtin.set_fact:
+    imagebuilder_selected_targets: []
+
+- name: Build | Resolve selected targets
+  ansible.builtin.set_fact:
+    imagebuilder_selected_targets: >-
+      {{ imagebuilder_selected_targets + [
+        {
+          'plugin': (
+            'gocallag.imagebuilder_target.' + (target.plugin | default(target)).rsplit('.', 1) | last
+          ) if (target.plugin | default(target)).rsplit('.', 1) | last in ['proxmox', 'vsphere']
+          else (target.plugin | default(target)),
+          'config': (target.config | default({})) if target is mapping else {}
+        }
+      ] }}
+  loop: "{{ imagebuilder_requested_targets if imagebuilder_requested_targets | length > 0 else imagebuilder_targets }}"
+  loop_control:
+    loop_var: target
+
 - name: Build | Validate target configuration
   ansible.builtin.assert:
     that:
-      - imagebuilder_targets is defined
-      - imagebuilder_targets | length > 0
+      - imagebuilder_selected_targets is defined
+      - imagebuilder_selected_targets | length > 0
     fail_msg: "Build requires at least one configured imagebuilder target."
+
+- name: Build | Validate selected target plugins
+  ansible.builtin.assert:
+    that:
+      - imagebuilder_target.plugin in [
+          'gocallag.imagebuilder_target.proxmox',
+          'gocallag.imagebuilder_target.vsphere'
+        ]
+    fail_msg: "Unsupported image target plugin '{{ imagebuilder_target.plugin }}'."
+  loop: "{{ imagebuilder_selected_targets }}"
+  loop_control:
+    loop_var: imagebuilder_target
 
 - name: Build | Resolve reusable source artifact
   ansible.builtin.include_tasks:
@@ -63,6 +102,6 @@
 - name: Build | Execute target plugins
   ansible.builtin.include_role:
     name: "{{ imagebuilder_target.plugin }}"
-  loop: "{{ imagebuilder_targets }}"
+  loop: "{{ imagebuilder_selected_targets }}"
   loop_control:
     loop_var: imagebuilder_target
