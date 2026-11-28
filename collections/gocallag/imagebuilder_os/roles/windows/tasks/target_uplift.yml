@@ -11,7 +11,8 @@
     that:
       - item in
         [
-          'qemu_guest_agent'
+          'qemu_guest_agent',
+          'vmware_tools'
         ]
     fail_msg: >-
       Unsupported Windows uplift feature '{{ item }}'

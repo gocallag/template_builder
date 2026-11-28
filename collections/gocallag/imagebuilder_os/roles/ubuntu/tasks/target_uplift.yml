@@ -9,7 +9,7 @@
 - name: Target_uplift | Validate features
   ansible.builtin.assert:
     that:
-      - item in ['qemu_guest_agent']
+      - item in ['qemu_guest_agent', 'vmware_tools']
     fail_msg: >-
       Unsupported Ubuntu uplift feature '{{ item }}'
   loop: "{{ imagebuilder_target_features }}"
@@ -40,6 +40,19 @@
           sudo systemctl enable qemu-guest-agent
       when:
         - "'qemu_guest_agent' in imagebuilder_target_features"
+
+    - name: Target_uplift | Install VMware tools
+      ansible.builtin.include_role:
+        name: gocallag.template_builder.imagebuilder
+        tasks_from: capabilities/guest_command
+      vars:
+        imagebuilder_guest_command: >-
+          sudo apt update && sudo apt install -y open-vm-tools &&
+          echo 'vmw_pvscsi vmxnet3' | sudo tee /etc/initramfs-tools/modules >/dev/null &&
+          sudo update-initramfs -u &&
+          sudo systemctl enable --now open-vm-tools
+      when:
+        - "'vmware_tools' in imagebuilder_target_features"
 
   always:
 

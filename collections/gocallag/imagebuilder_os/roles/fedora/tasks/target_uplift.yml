@@ -9,7 +9,7 @@
 - name: (Fedora-UPLIFT) Validate features
   ansible.builtin.assert:
     that:
-      - item in ['qemu_guest_agent']
+      - item in ['qemu_guest_agent', 'vmware_tools']
     fail_msg: >-
       Unsupported Fedora uplift feature '{{ item }}'
   loop: "{{ imagebuilder_target_features }}"
@@ -40,6 +40,19 @@
           sudo systemctl enable qemu-guest-agent
       when:
         - "'qemu_guest_agent' in imagebuilder_target_features"
+
+    - name: Target_uplift | Install VMware tools
+      ansible.builtin.include_role:
+        name: gocallag.template_builder.imagebuilder
+        tasks_from: capabilities/guest_command
+      vars:
+        imagebuilder_guest_command: >-
+          sudo dnf install -y open-vm-tools &&
+          echo 'add_drivers+= " vmw_pvscsi vmxnet3 "' | sudo tee /etc/dracut.conf.d/vmware.conf >/dev/null &&
+          sudo dracut --force --add-drivers 'vmw_pvscsi vmxnet3' &&
+          sudo systemctl enable --now vmtoolsd
+      when:
+        - "'vmware_tools' in imagebuilder_target_features"
 
   always:
 

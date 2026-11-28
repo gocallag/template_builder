@@ -1,0 +1,25 @@
+---
+- name: (Windows-UPLIFT) Install VMware tools
+  ansible.builtin.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+
+      $uninstallKeys = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+      )
+
+      $toolsInstalled = $uninstallKeys |
+        Get-ItemProperty -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -match 'VMware Tools' }
+
+      if (-not $toolsInstalled) {
+        $installer = Get-ChildItem -Path E:,D: -Filter vmware-tools*.exe -Recurse -ErrorAction SilentlyContinue |
+          Select-Object -First 1
+
+        if (-not $installer) {
+          throw 'VMware Tools is not installed and no VMware Tools installer was found.'
+        }
+
+        Start-Process -FilePath $installer.FullName -ArgumentList '/s /v /qn reboot=r' -Wait
+      }

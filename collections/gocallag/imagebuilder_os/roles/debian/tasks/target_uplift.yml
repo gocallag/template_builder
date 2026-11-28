@@ -9,7 +9,7 @@
 - name: (Debian-UPLIFT) Validate features
   ansible.builtin.assert:
     that:
-      - item in ['qemu_guest_agent']
+      - item in ['qemu_guest_agent', 'vmware_tools']
     fail_msg: >-
       Unsupported Debian uplift feature '{{ item }}'
   loop: "{{ imagebuilder_target_features }}"
@@ -41,12 +41,25 @@
       when:
         - "'qemu_guest_agent' in imagebuilder_target_features"
 
-  always:
-
-    - name: (Debian-UPLIFT) Shutdown target image
+    - name: (Debian-UPLIFT) Install VMware tools
       ansible.builtin.include_role:
         name: gocallag.template_builder.imagebuilder
-        tasks_from: capabilities/qemu_shutdown
+        tasks_from: capabilities/guest_command
       vars:
-        imagebuilder_capability_artifact:
-          path: "{{ imagebuilder_uplift_artifact.path }}"
+        imagebuilder_guest_command: >-
+          sudo apt update && sudo apt install -y open-vm-tools &&
+          echo 'vmw_pvscsi vmxnet3' | sudo tee /etc/initramfs-tools/modules >/dev/null &&
+          sudo update-initramfs -u &&
+          sudo systemctl enable --now open-vm-tools
+      when:
+        - "'vmware_tools' in imagebuilder_target_features"
+
+  # always:
+
+    # - name: (Debian-UPLIFT) Shutdown target image
+    #   ansible.builtin.include_role:
+    #     name: gocallag.template_builder.imagebuilder
+    #     tasks_from: capabilities/qemu_shutdown
+    #   vars:
+    #     imagebuilder_capability_artifact:
+    #       path: "{{ imagebuilder_uplift_artifact.path }}"
