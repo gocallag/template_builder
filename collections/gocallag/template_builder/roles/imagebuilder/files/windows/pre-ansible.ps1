@@ -82,10 +82,6 @@ If ($PSVersionTable.PSVersion.Major -lt 3)
  $cmdOutput = (& cmd.exe /c netsh advfirewall firewall add rule name="WinRM 5986" protocol=TCP dir=in localport=5986 action=allow) | Out-String
  WriteLog $cmdOutput
 
- WriteLog "Run the VMTools install script "
- $cmdOutput = ( & $PSScriptRoot\Install-VMWareTools.ps1) | Out-String
- WriteLog $cmdOutput
-
  WriteLog "Make {{ imagebuilder_config.credentials.ansible.username }} user non-expiring "
  $cmdOutput = ( & cmd /C wmic useraccount where "name='{{ imagebuilder_config.credentials.ansible.username }}'" set PasswordExpires=FALSE) | Out-String
  WriteLog $cmdOutput
