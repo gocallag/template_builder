@@ -23,6 +23,15 @@ From the repository root, build an image and follow task progress:
 ./ib build samples/win2022 --follow
 ```
 
+To override the image's default target list, select one or more targets:
+
+```bash
+./ib build samples/debian/debian-13 --target vsphere
+./ib phase target samples/debian/debian-13 --target proxmox --target vsphere
+```
+
+Without `--target`, the image playbook's `imagebuilder_targets` list is used.
+
 The harness mounts `~/.template_builder/config.yml`, `~/.template_builder/plugins`,
 `~/build`, and the repository's `samples` directory into the container. The image
 playbook is selected by appending `.yml` to the image argument.
