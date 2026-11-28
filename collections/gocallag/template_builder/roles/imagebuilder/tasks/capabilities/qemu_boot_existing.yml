@@ -1,11 +1,17 @@
 ---
-- name: (CAP-QEMU) Prepare existing image
+- name:  Capability | qemu_boot_existing |  Prepare existing image
   ansible.builtin.include_tasks:
     file: capabilities/qemu_prepare_existing.yml
 
-- name: (CAP-QEMU) Boot existing image
+- name:  Capability | qemu_boot_existing | Check whether existing image is running
+  ansible.builtin.include_tasks:
+    file: capabilities/qemu_running.yml
+
+- name:  Capability | qemu_boot_existing | Boot existing image
   ansible.builtin.include_tasks:
     file: qemu/launch.yml
+  when:
+    - not imagebuilder_cap_qemu_running
   vars:
     imagebuilder_qemu_launch_command: >-
       {{ imagebuilder_cap_qemu_command }}
@@ -13,10 +19,12 @@
       -mon chardev=mon0
       -boot order=c
 
-- name: (CAP-QEMU) Store existing image QEMU job
+- name:  Capability | qemu_boot_existing | Store existing image QEMU job
   ansible.builtin.set_fact:
     imagebuilder_cap_qemu_job: "{{ imagebuilder_qemu_job }}"
+  when:
+    - not imagebuilder_cap_qemu_running
 
-- name: (CAP-QEMU) Wait for QEMU monitor
+- name:  Capability | qemu_boot_existing | Wait for QEMU monitor
   ansible.builtin.include_tasks:
     file: qemu/wait_monitor.yml

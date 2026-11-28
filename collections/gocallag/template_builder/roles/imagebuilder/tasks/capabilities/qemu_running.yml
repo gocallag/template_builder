@@ -1,0 +1,37 @@
+---
+- name: Capability | qemu_running | Validate running QEMU inputs
+  ansible.builtin.assert:
+    that:
+      - imagebuilder_capability_artifact is defined
+      - imagebuilder_capability_artifact.path is defined
+      - imagebuilder_capability_artifact.path | trim | length > 0
+      - imagebuilder_env_qemu_monport is defined
+    fail_msg: "(CAP-QEMU) Invalid running QEMU capability state"
+
+- name:  Capability | qemu_running | Check QEMU monitor
+  ansible.builtin.wait_for:
+    host: localhost
+    port: "{{ imagebuilder_env_qemu_monport }}"
+    state: started
+    timeout: 1
+  register: imagebuilder_cap_qemu_monitor_check
+  failed_when: false
+  changed_when: false
+
+- name:  Capability | qemu_running | Check image process ownership
+  ansible.builtin.command:
+    argv:
+      - lsof
+      - -t
+      - "{{ imagebuilder_capability_artifact.path }}"
+  register: imagebuilder_cap_qemu_image_owner
+  failed_when: false
+  changed_when: false
+
+- name:  Capability | qemu_running | Report QEMU running state
+  ansible.builtin.set_fact:
+    imagebuilder_cap_qemu_running: >-
+      {{
+        (imagebuilder_cap_qemu_monitor_check.state | default('stopped') == 'started')
+        or (imagebuilder_cap_qemu_image_owner.rc | default(1) | int == 0)
+      }}
