@@ -3,3 +3,4 @@
 repo-dump.md.sh
 repo-source-dump.md
 roadmap.md
+**/*.pyc

@@ -16,17 +16,18 @@
   ansible.builtin.debug:
     msg: "Searching artifact phases in order: {{ imagebuilder_candidate_phases }}"
 
-- name: Artifact | Resolve | Initialise resolution result
-  ansible.builtin.set_fact:
-    imagebuilder_resolved_artifact:
-      exists: false
+- name: Artifact | Resolve | Resolve artifact
+  gocallag.template_builder.imagebuilder_artifact:
+    action: resolve
+    library_dir: "{{ imagebuilder_path_librarydirbase }}"
+    image_id: "{{ imagebuilder_id_base }}"
+    profile_hash: "{{ imagebuilder_profile_hash }}"
+    candidate_phases: "{{ imagebuilder_candidate_phases }}"
+  register: imagebuilder_artifact_resolve
 
-- name: Artifact | Resolve | Evaluate candidate phases
-  ansible.builtin.include_tasks:
-    file: artifact/resolve_candidate.yml
-  loop: "{{ imagebuilder_candidate_phases }}"
-  loop_control:
-    loop_var: imagebuilder_candidate_phase
+- name: Artifact | Resolve | Set resolution result
+  ansible.builtin.set_fact:
+    imagebuilder_resolved_artifact: "{{ imagebuilder_artifact_resolve.artifact }}"
 
 - name: Artifact | Resolve | Selected artifact
   ansible.builtin.debug:

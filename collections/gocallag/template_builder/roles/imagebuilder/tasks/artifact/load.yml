@@ -1,75 +1,13 @@
 ---
-- name: Artifact | Load | Define phase root
+- name: Artifact | Load | Resolve artifact
+  gocallag.template_builder.imagebuilder_artifact:
+    action: resolve
+    library_dir: "{{ imagebuilder_path_librarydirbase }}"
+    image_id: "{{ imagebuilder_id_base }}"
+    profile_hash: "{{ imagebuilder_profile_hash }}"
+    phase: "{{ imagebuilder_artifact_phase }}"
+  register: imagebuilder_artifact_resolve
+
+- name: Artifact | Load | Return artifact state
   ansible.builtin.set_fact:
-    imagebuilder_artifact_phase_root: >-
-      {{
-        imagebuilder_path_librarydir
-      }}/{{ imagebuilder_profile_hash }}/{{ imagebuilder_artifact_phase }}
-- name: Artifact | Load | Discover generations
-  ansible.builtin.find:
-    paths: "{{ imagebuilder_artifact_phase_root }}"
-    recurse: false
-    file_type: directory
-  register: imagebuilder_artifact_generations
-  failed_when: false
-- name: Artifact | Load | Determine latest generation
-  ansible.builtin.set_fact:
-    imagebuilder_artifact_generation: >-
-      {{
-        (
-          imagebuilder_artifact_generations.files
-          | map(attribute='path')
-          | map('basename')
-          | select('match', '^[0-9]{4}$')
-          | list
-          | sort
-          | last
-        )
-        if imagebuilder_artifact_generations.matched | default(0) > 0
-        else none
-      }}
-- name: Artifact | Load | Define paths
-  ansible.builtin.set_fact:
-    imagebuilder_artifact_generation_root: >-
-      {{
-        imagebuilder_artifact_phase_root
-      }}/{{ imagebuilder_artifact_generation }}
-  when:
-    - imagebuilder_artifact_generation is not none
-- name: Artifact | Load | Load metadata
-  ansible.builtin.slurp:
-    src: "{{ imagebuilder_artifact_generation_root }}/metadata.yml"
-  register: imagebuilder_artifact_metadata_raw
-  when:
-    - imagebuilder_artifact_generation is not none
-- name: Artifact | Load | Decode metadata
-  ansible.builtin.set_fact:
-    imagebuilder_loaded_artifact:
-
-      exists: true
-
-      phase: "{{ imagebuilder_artifact_phase }}"
-
-      generation: "{{ imagebuilder_artifact_generation }}"
-
-      path: "{{ imagebuilder_artifact_generation_root }}/image.qcow2"
-
-      metadata_path: "{{ imagebuilder_artifact_generation_root }}/metadata.yml"
-
-      metadata: >-
-        {{
-          imagebuilder_artifact_metadata_raw.content
-          | b64decode
-          | from_yaml
-        }}
-  when:
-    - imagebuilder_artifact_generation is not none
-- name: Artifact | Load | Return empty result
-  ansible.builtin.set_fact:
-    imagebuilder_loaded_artifact:
-      phase: "{{ imagebuilder_artifact_phase }}"
-      generation: null
-      path: null
-      metadata: {}
-  when:
-    - imagebuilder_artifact_generation is none
+    imagebuilder_loaded_artifact: "{{ imagebuilder_artifact_resolve.artifact }}"
