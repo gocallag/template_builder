@@ -16,17 +16,6 @@
       insecure: "{{ imagebuilder_config.targets.vsphere.insecure | default(true) | bool }}"
   no_log: true
 
-- name: vSphere | Define govc environment
-  ansible.builtin.set_fact:
-    imagebuilder_vsphere_govc_env:
-      GOVC_URL: "{{ imagebuilder_vsphere.vcenter }}"
-      GOVC_USERNAME: "{{ imagebuilder_vsphere.username }}"
-      GOVC_PASSWORD: "{{ imagebuilder_vsphere.password }}"
-      GOVC_DATACENTER: "{{ imagebuilder_vsphere.datacenter }}"
-      GOVC_DATASTORE: "{{ imagebuilder_vsphere.datastore }}"
-      GOVC_INSECURE: "{{ '1' if imagebuilder_vsphere.insecure else '0' }}"
-  no_log: true
-
 - name: vSphere | Define working image
   ansible.builtin.set_fact:
     imagebuilder_vsphere_working_image: >-
@@ -117,21 +106,25 @@
       format: vmdk
 
 - name: vSphere | Publish
+  module_defaults:
+    gocallag.imagebuilder_target.imagebuilder_vsphere:
+      vcenter: "{{ imagebuilder_vsphere.vcenter }}"
+      username: "{{ imagebuilder_vsphere.username }}"
+      password: "{{ imagebuilder_vsphere.password }}"
+      datacenter: "{{ imagebuilder_vsphere.datacenter }}"
+      datastore: "{{ imagebuilder_vsphere.datastore }}"
+      insecure: "{{ imagebuilder_vsphere.insecure }}"
   block:
     - name: vSphere | Define build timestamp and VM name
       ansible.builtin.set_fact:
         imagebuilder_vsphere_build_timestamp: "{{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ') }}"
 
     - name: vSphere | Remove previous template
-      ansible.builtin.command:
-        argv:
-          - govc
-          - vm.destroy
-          - "{{ imagebuilder_vsphere_vm_name }}"
-      environment: "{{ imagebuilder_vsphere_govc_env }}"
+      gocallag.imagebuilder_target.imagebuilder_vsphere:
+        action: destroy
+        vm_name: "{{ imagebuilder_vsphere_vm_name }}"
       register: imagebuilder_vsphere_remove
-      failed_when: false
-      changed_when: imagebuilder_vsphere_remove.rc == 0
+      no_log: true
 
     - name: vSphere | Name VMDK for VM import
       ansible.builtin.set_fact:
@@ -145,86 +138,41 @@
         mode: "0644"
 
     - name: vSphere | Import VMDK
-      ansible.builtin.command:
-        argv:
-          - govc
-          - import.vmdk
-          - -ds
-          - "{{ imagebuilder_vsphere.datastore }}"
-          - -pool
-          - "{{ imagebuilder_vsphere.resource_pool }}"
-          - -folder
-          - "{{ imagebuilder_vsphere.folder }}"
-          - "{{ imagebuilder_vsphere_import_vmdk }}"
-          - "{{ imagebuilder_vsphere_vm_name }}/{{ imagebuilder_vsphere_vm_name }}.vmdk"
-      environment: "{{ imagebuilder_vsphere_govc_env }}"
+      gocallag.imagebuilder_target.imagebuilder_vsphere:
+        action: import_vmdk
+        vm_name: "{{ imagebuilder_vsphere_vm_name }}"
+        resource_pool: "{{ imagebuilder_vsphere.resource_pool }}"
+        folder: "{{ imagebuilder_vsphere.folder }}"
+        source_path: "{{ imagebuilder_vsphere_import_vmdk }}"
       register: imagebuilder_vsphere_import
-      failed_when: false
-      changed_when: imagebuilder_vsphere_import.rc == 0
-
-    - name: vSphere | Report VMDK import failure
-      ansible.builtin.fail:
-        msg: >-
-          govc import.vmdk failed with exit code {{ imagebuilder_vsphere_import.rc }}:
-          {{ imagebuilder_vsphere_import.stderr | default(imagebuilder_vsphere_import.msg) | default('no stderr returned', true) }}
-      when:
-        - imagebuilder_vsphere_import.rc != 0
+      no_log: true
 
     - name: vSphere | Create VM with VMware disk and network
-      ansible.builtin.command:
-        argv:
-          - govc
-          - vm.create
-          - -ds
-          - "{{ imagebuilder_vsphere.datastore }}"
-          - -pool
-          - "{{ imagebuilder_vsphere.resource_pool }}"
-          - -folder
-          - "{{ imagebuilder_vsphere.folder }}"
-          - -m
-          - "{{ imagebuilder_config.targets.vsphere.memory_mb | default(imagebuilder_vsphere_memory_mb) | string }}"
-          - -c
-          - "{{ imagebuilder_config.targets.vsphere.cpu_count | default(imagebuilder_vsphere_cpu_count) | string }}"
-          - -net
-          - "{{ imagebuilder_vsphere.network }}"
-          - -net.adapter
-          - vmxnet3
-          - -disk.controller
-          - pvscsi
-          - -disk
-          - "[{{ imagebuilder_vsphere.datastore }}] {{ imagebuilder_vsphere_vm_name }}/{{ imagebuilder_vsphere_vm_name }}.vmdk"
-          - -on=false
-          - "{{ imagebuilder_vsphere_vm_name }}"
-      environment: "{{ imagebuilder_vsphere_govc_env }}"
+      gocallag.imagebuilder_target.imagebuilder_vsphere:
+        action: create_vm
+        vm_name: "{{ imagebuilder_vsphere_vm_name }}"
+        resource_pool: "{{ imagebuilder_vsphere.resource_pool }}"
+        folder: "{{ imagebuilder_vsphere.folder }}"
+        memory_mb: "{{ imagebuilder_config.targets.vsphere.memory_mb | default(imagebuilder_vsphere_memory_mb) }}"
+        cpu_count: "{{ imagebuilder_config.targets.vsphere.cpu_count | default(imagebuilder_vsphere_cpu_count) }}"
+        network: "{{ imagebuilder_vsphere.network }}"
+        disk_path: "[{{ imagebuilder_vsphere.datastore }}] {{ imagebuilder_vsphere_vm_name }}/{{ imagebuilder_vsphere_vm_name }}.vmdk"
       no_log: true
-      changed_when: true
 
     - name: vSphere | Configure VM hardware
-      ansible.builtin.command:
-        argv:
-          - govc
-          - vm.change
-          - -vm
-          - "{{ imagebuilder_vsphere_vm_name }}"
-          - -m
-          - "{{ imagebuilder_config.targets.vsphere.memory_mb | default(imagebuilder_vsphere_memory_mb) | string }}"
-          - -c
-          - "{{ imagebuilder_config.targets.vsphere.cpu_count | default(imagebuilder_vsphere_cpu_count) | string }}"
-          - -annotation
-          - |-
-            Imagebuilder template
-            Build ID: {{ imagebuilder_artifact.id }}
-            Build timestamp (UTC): {{ imagebuilder_vsphere_build_timestamp }}
-      environment: "{{ imagebuilder_vsphere_govc_env }}"
+      gocallag.imagebuilder_target.imagebuilder_vsphere:
+        action: configure_vm
+        vm_name: "{{ imagebuilder_vsphere_vm_name }}"
+        memory_mb: "{{ imagebuilder_config.targets.vsphere.memory_mb | default(imagebuilder_vsphere_memory_mb) }}"
+        cpu_count: "{{ imagebuilder_config.targets.vsphere.cpu_count | default(imagebuilder_vsphere_cpu_count) }}"
+        annotation: |-
+          Imagebuilder template
+          Build ID: {{ imagebuilder_artifact.id }}
+          Build timestamp (UTC): {{ imagebuilder_vsphere_build_timestamp }}
       no_log: true
-      changed_when: true
 
     - name: vSphere | Convert VM to template
-      ansible.builtin.command:
-        argv:
-          - govc
-          - vm.markastemplate
-          - "{{ imagebuilder_vsphere_vm_name }}"
-      environment: "{{ imagebuilder_vsphere_govc_env }}"
+      gocallag.imagebuilder_target.imagebuilder_vsphere:
+        action: mark_template
+        vm_name: "{{ imagebuilder_vsphere_vm_name }}"
       no_log: true
-      changed_when: true
