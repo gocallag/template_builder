@@ -20,7 +20,9 @@ for img in "${images[@]}"; do
    fi
    ./ib phase patch samples/images/${os}/${img} --follow | tee -a ubuntu.log
    ./ib phase harden samples/images/${os}/${img} --follow | tee -a ubuntu.log
-   ./ib build samples/images/${os}/${img} --follow | tee -a ubuntu.log
+   ./ib phase target samples/images/${os}/${img} --target proxmox --follow
+   ./ib phase target samples/images/${os}/${img} --target vsphere --follow
+   ./ib prune ${imgid} --apply
    ./ib phase clean samples/images/${os}/${img} --follow
    ./ib ps | grep STOPPED | awk '{ print $1 }' | while read ans; do echo $ans; ./ib rm $ans; done
 done
